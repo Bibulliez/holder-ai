@@ -1,9 +1,12 @@
-// Daftar ruang grup: satu pertanyaan, banyak akun jawab bareng.
+// Daftar ruang diskusi otomatis (v2): tanya sekali, AI jawab bareng.
 import 'package:flutter/material.dart';
 
 import '../models.dart';
+import '../services/ai_providers.dart';
+import '../services/api_key_store.dart';
 import '../store.dart';
-import 'group_thread_screen.dart';
+import 'group_room_screen.dart';
+import 'settings_screen.dart';
 
 class GroupListScreen extends StatefulWidget {
   const GroupListScreen({super.key, required this.store});
@@ -15,45 +18,95 @@ class GroupListScreen extends StatefulWidget {
 }
 
 class _GroupListScreenState extends State<GroupListScreen> {
+  ApiKeyStore? _keyStore;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadKeys();
+  }
+
+  Future<void> _loadKeys() async {
+    final keyStore = await ApiKeyStore.load();
+    if (mounted) setState(() => _keyStore = keyStore);
+  }
+
   void _refresh() => setState(() {});
 
+  List<AiProvider> get _keyedProviders {
+    final keyStore = _keyStore;
+    if (keyStore == null) return [];
+    return AiProvider.all.where((p) => keyStore.hasKey(p.id)).toList();
+  }
+
+  Future<void> _openSettings() async {
+    final keyStore = _keyStore ?? await ApiKeyStore.load();
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => SettingsScreen(keyStore: keyStore),
+      ),
+    );
+    await _loadKeys();
+  }
+
+  Future<void> _openThread(DiscussionThread thread) async {
+    final keyStore = _keyStore ?? await ApiKeyStore.load();
+    if (!mounted) return;
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => GroupRoomScreen(
+          store: widget.store,
+          keyStore: keyStore,
+          thread: thread,
+        ),
+      ),
+    );
+    _refresh();
+  }
+
   Future<void> _createThread() async {
-    final accounts = widget.store.accounts;
-    if (accounts.isEmpty) {
+    final keyed = _keyedProviders;
+    if (keyed.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Tambah akun dulu sebelum bikin grup.')),
+        const SnackBar(
+          content: Text('Pasang kunci dulu di Pengaturan.'),
+        ),
       );
       return;
     }
-    final created = await showDialog<GroupThread>(
+    final created = await showDialog<DiscussionThread>(
       context: context,
-      builder: (context) => _CreateThreadDialog(accounts: accounts),
+      builder: (context) => _CreateThreadDialog(providers: keyed),
     );
     if (created == null) return;
-    await widget.store.addThread(created);
+    await widget.store.addDiscussion(created);
     _refresh();
-    if (!mounted) return;
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        builder: (_) =>
-            GroupThreadScreen(store: widget.store, thread: created),
-      ),
-    );
+    await _openThread(created);
   }
 
   @override
   Widget build(BuildContext context) {
-    final threads = widget.store.threads;
+    final threads = widget.store.discussions;
     return Scaffold(
-      appBar: AppBar(title: const Text('Ruang Grup')),
+      appBar: AppBar(
+        title: const Text('Ruang Grup'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.settings),
+            tooltip: 'Pengaturan',
+            onPressed: _openSettings,
+          ),
+        ],
+      ),
       body: threads.isEmpty
           ? const Center(
               child: Padding(
                 padding: EdgeInsets.all(24),
                 child: Text(
-                  'Belum ada ruang grup.\n\nTanya sekali di sini, akun yang '
-                  'kamu pilih jawab bareng — lalu diskusi mendalam di ronde '
-                  'berikutnya.',
+                  'Belum ada ruang diskusi.\n\nTanya sekali di sini, '
+                  'AI yang kamu pilih jawab bareng — lalu lanjutkan '
+                  'diskusi supaya mereka saling menanggapi.',
                   textAlign: TextAlign.center,
                 ),
               ),
@@ -62,14 +115,12 @@ class _GroupListScreenState extends State<GroupListScreen> {
               itemCount: threads.length,
               itemBuilder: (context, index) {
                 final thread = threads[index];
-                final round = thread.currentRound;
                 return ListTile(
                   leading: const CircleAvatar(child: Icon(Icons.groups)),
                   title: Text(thread.title),
                   subtitle: Text(
-                    '${thread.accountIds.length} akun • '
-                    '${round.answeredCount}/${round.answers.length} dijawab • '
-                    '${thread.rounds.length} ronde',
+                    '${thread.providerIds.map(AiProviderName.of).join(' • ')}'
+                    ' • ${thread.messages.length} pesan',
                   ),
                   trailing: IconButton(
                     icon: const Icon(Icons.delete_outline),
@@ -80,9 +131,8 @@ class _GroupListScreenState extends State<GroupListScreen> {
                         builder: (context) => AlertDialog(
                           title: const Text('Hapus thread?'),
                           content: Text(
-                            'Thread "${thread.title}" dan semua jawaban yang '
-                            'tersimpan akan dihapus dari HP. Akun aslinya '
-                            'tidak berubah.',
+                            'Thread "${thread.title}" dan semua pesan yang '
+                            'tersimpan akan dihapus dari HP.',
                           ),
                           actions: [
                             TextButton(
@@ -97,22 +147,12 @@ class _GroupListScreenState extends State<GroupListScreen> {
                         ),
                       );
                       if (ok == true) {
-                        await widget.store.deleteThread(thread.id);
+                        await widget.store.deleteDiscussion(thread.id);
                         _refresh();
                       }
                     },
                   ),
-                  onTap: () async {
-                    await Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => GroupThreadScreen(
-                          store: widget.store,
-                          thread: thread,
-                        ),
-                      ),
-                    );
-                    _refresh();
-                  },
+                  onTap: () => _openThread(thread),
                 );
               },
             ),
@@ -126,9 +166,9 @@ class _GroupListScreenState extends State<GroupListScreen> {
 }
 
 class _CreateThreadDialog extends StatefulWidget {
-  const _CreateThreadDialog({required this.accounts});
+  const _CreateThreadDialog({required this.providers});
 
-  final List<AiAccount> accounts;
+  final List<AiProvider> providers;
 
   @override
   State<_CreateThreadDialog> createState() => _CreateThreadDialogState();
@@ -136,20 +176,18 @@ class _CreateThreadDialog extends StatefulWidget {
 
 class _CreateThreadDialogState extends State<_CreateThreadDialog> {
   final _titleController = TextEditingController();
-  final _questionController = TextEditingController();
   final _selected = <String>{};
 
   @override
   void initState() {
     super.initState();
-    // Default: semua akun ikut.
-    _selected.addAll(widget.accounts.map((a) => a.id));
+    // Default: semua AI yang kuncinya terpasang ikut.
+    _selected.addAll(widget.providers.map((p) => p.id));
   }
 
   @override
   void dispose() {
     _titleController.dispose();
-    _questionController.dispose();
     super.dispose();
   }
 
@@ -165,31 +203,23 @@ class _CreateThreadDialogState extends State<_CreateThreadDialog> {
               controller: _titleController,
               decoration: const InputDecoration(
                 labelText: 'Judul grup',
-                hintText: 'mis. Diskusi ide bounty',
                 border: OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 12),
-            TextField(
-              controller: _questionController,
-              decoration: const InputDecoration(
-                labelText: 'Pertanyaan pertama',
-                hintText: 'Tanya sekali, semua akun jawab',
-                border: OutlineInputBorder(),
-              ),
-              maxLines: 4,
+            const Text(
+              'AI yang ikut diskusi (yang kuncinya terpasang):',
             ),
-            const SizedBox(height: 12),
-            ...widget.accounts.map((a) => CheckboxListTile(
-                  value: _selected.contains(a.id),
-                  title: Text(a.task),
-                  subtitle: Text('${a.serviceName} • ${a.accountLabel}'),
+            const SizedBox(height: 4),
+            ...widget.providers.map((p) => CheckboxListTile(
+                  value: _selected.contains(p.id),
+                  title: Text(p.name),
                   onChanged: (checked) {
                     setState(() {
                       if (checked == true) {
-                        _selected.add(a.id);
+                        _selected.add(p.id);
                       } else {
-                        _selected.remove(a.id);
+                        _selected.remove(p.id);
                       }
                     });
                   },
@@ -205,33 +235,25 @@ class _CreateThreadDialogState extends State<_CreateThreadDialog> {
         FilledButton(
           onPressed: () {
             final title = _titleController.text.trim();
-            final question = _questionController.text.trim();
-            if (title.isEmpty || question.isEmpty || _selected.isEmpty) {
+            if (title.isEmpty || _selected.isEmpty) {
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
-                  content: Text(
-                    'Isi judul + pertanyaan, dan pilih minimal 1 akun.',
-                  ),
+                  content: Text('Isi judul dan pilih minimal 1 AI.'),
                 ),
               );
               return;
             }
-            final ids = _selected.toList();
-            final thread = GroupThread(
-              id: DateTime.now().millisecondsSinceEpoch.toString(),
-              title: title,
-              accountIds: ids,
-              rounds: [
-                GroupRound(
-                  prompt: question,
-                  answers: ids
-                      .map((id) => GroupAnswer(accountId: id))
-                      .toList(),
-                ),
-              ],
-              createdAtMs: DateTime.now().millisecondsSinceEpoch,
+            final now = DateTime.now().millisecondsSinceEpoch;
+            Navigator.pop(
+              context,
+              DiscussionThread(
+                id: now.toString(),
+                title: title,
+                providerIds: _selected.toList(),
+                messages: [],
+                createdAtMs: now,
+              ),
             );
-            Navigator.pop(context, thread);
           },
           child: const Text('Buat Grup'),
         ),

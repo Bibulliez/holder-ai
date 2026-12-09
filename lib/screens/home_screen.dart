@@ -2,10 +2,12 @@
 import 'package:flutter/material.dart';
 
 import '../models.dart';
+import '../services/api_key_store.dart';
 import '../store.dart';
 import 'account_chat_screen.dart';
 import 'add_account_screen.dart';
 import 'group_list_screen.dart';
+import 'settings_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key, required this.store});
@@ -77,14 +79,17 @@ class _HomeScreenState extends State<HomeScreen> {
             'dalam aplikasi; sesi tersimpan, jadi lain kali tinggal ketuk.\n\n'
             '3. Chat personal: tiap akun ngobrol berdua di layanannya '
             'sendiri.\n\n'
-            '4. Ruang Grup: tanya sekali, semua akun yang dipilih jawab. '
-            'Salin pertanyaan ke tiap akun, lalu tempel jawabannya di sini '
-            '— terus lanjut ronde diskusi.\n\n'
-            '5. Kirim foto/video/dokumen: pakai tombol lampiran di layanan '
+            '4. Ruang Grup: tanya sekali, AI yang kamu pilih jawab bareng '
+            'otomatis (kayak grup chat). Terus "Lanjutkan diskusi" supaya '
+            'mereka saling menanggapi, maks 2 ronde per pertanyaan.\n\n'
+            '5. Kunci API (Gemini + DeepSeek) dipasang di Pengaturan — '
+            'tersimpan di perangkat ini saja.\n\n'
+            '6. Kirim foto/video/dokumen: pakai tombol lampiran di layanan '
             'itu sendiri, atau tombol lampiran di aplikasi buat mencatat.\n\n'
             'Jujur: aplikasi ini wadah, bukan otak. AI-nya tetap jalan di '
             'layanannya masing-masing. Aplikasi tidak pernah menyimpan '
-            'password atau token.\n\n'
+            'password. Kunci API buat diskusi otomatis cuma tersimpan di '
+            'perangkat ini.\n\n'
             'Catatan v1: dua akun layanan yang SAMA berbagi sesi login '
             '(WebView Android berbagi cookie). Beda layanan tidak masalah.',
           ),
@@ -106,6 +111,20 @@ class _HomeScreenState extends State<HomeScreen> {
       appBar: AppBar(
         title: const Text('Holder AI'),
         actions: [
+          IconButton(
+            icon: const Icon(Icons.settings),
+            tooltip: 'Pengaturan',
+            onPressed: () async {
+              final keyStore = await ApiKeyStore.load();
+              if (!context.mounted) return;
+              await Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => SettingsScreen(keyStore: keyStore),
+                ),
+              );
+              _refresh();
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.help_outline),
             tooltip: 'Cara pakai',

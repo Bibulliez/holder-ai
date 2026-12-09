@@ -326,6 +326,184 @@ class GroupThread {
   }
 }
 
+/// Satu pesan di ruang diskusi otomatis (v2, gaya chat grup WA).
+///
+/// [senderId] = 'user' buat pertanyaan Bibul, atau id provider
+/// ('gemini' / 'deepseek') buat jawaban AI. [round] = ronde jawaban
+/// terhadap pertanyaan terakhir: 1 = jawaban pertama, 2 = tanggapan
+/// di "Lanjutkan diskusi". Pertanyaan Bibul sendiri round 0.
+class DiscussionMessage {
+  DiscussionMessage({
+    required this.senderId,
+    required this.text,
+    required this.round,
+    this.isError = false,
+    required this.atMs,
+  });
+
+  final String senderId;
+  final String text;
+  final int round;
+
+  /// True kalau gelembung ini pesan error (kunci salah, kuota habis,
+  /// tidak ada internet) — bukan jawaban AI.
+  final bool isError;
+  final int atMs;
+
+  bool get isUser => senderId == 'user';
+
+  Map<String, dynamic> toJson() => {
+        'senderId': senderId,
+        'text': text,
+        'round': round,
+        'isError': isError,
+        'atMs': atMs,
+      };
+
+  factory DiscussionMessage.fromJson(Map<String, dynamic> json) =>
+      DiscussionMessage(
+        senderId: json['senderId'] as String,
+        text: json['text'] as String,
+        round: json['round'] as int? ?? 0,
+        isError: json['isError'] as bool? ?? false,
+        atMs: json['atMs'] as int? ?? 0,
+      );
+
+  static String encodeList(List<DiscussionMessage> messages) =>
+      jsonEncode(messages.map((m) => m.toJson()).toList());
+
+  static List<DiscussionMessage> decodeList(String raw) {
+    final decoded = jsonDecode(raw) as List<dynamic>;
+    return decoded
+        .map((e) => DiscussionMessage.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+}
+
+/// Satu thread diskusi otomatis: AI yang ikut + semua pesan, urut waktu.
+///
+/// Maks 2 ronde jawaban per pertanyaan (hemat biaya): ronde 1 = jawaban
+/// pertama tiap AI, ronde 2 = tanggapan tiap AI terhadap jawaban AI lain.
+class DiscussionThread {
+  DiscussionThread({
+    required this.id,
+    required this.title,
+    required this.providerIds,
+    required this.messages,
+    required this.createdAtMs,
+  });
+
+  final String id;
+  final String title;
+
+  /// Id provider yang ikut diskusi ini ('gemini', 'deepseek').
+  final List<String> providerIds;
+  final List<DiscussionMessage> messages;
+  final int createdAtMs;
+
+  /// Jawaban AI sesudah pertanyaan terakhir (ronde berjalan).
+  List<DiscussionMessage> get lastExchangeAnswers {
+    final lastUser = messages.lastIndexWhere((m) => m.isUser);
+    final start = lastUser < 0 ? 0 : lastUser + 1;
+    return messages
+        .sublist(start)
+        .where((m) => !m.isUser)
+        .toList();
+  }
+
+  /// Ronde tertinggi di pertukaran terakhir (0 kalau belum ada jawaban).
+  int get currentRound {
+    final answers = lastExchangeAnswers;
+    if (answers.isEmpty) return 0;
+    return answers.map((m) => m.round).reduce((a, b) => a > b ? a : b);
+  }
+
+  /// "Lanjutkan diskusi" boleh kalau ronde terakhir < 2 dan minimal
+  /// 1 AI berhasil jawab (bukan cuma error).
+  bool get canContinue =>
+      messages.any((m) => m.isUser) &&
+      currentRound < 2 &&
+      lastExchangeAnswers.any((m) => !m.isError);
+
+  DiscussionThread copyWithMessages(List<DiscussionMessage> newMessages) =>
+      DiscussionThread(
+        id: id,
+        title: title,
+        providerIds: providerIds,
+        messages: newMessages,
+        createdAtMs: createdAtMs,
+      );
+
+  /// Susun pesan ronde 2: tiap AI membaca jawaban AI lain lalu menanggapi.
+  String composeContinuePrompt() {
+    final buffer = StringBuffer(
+      'Kita lagi diskusi bareng beberapa AI. Berikut jawaban AI lain '
+      'di ronde sebelumnya:\n',
+    );
+    var quoted = 0;
+    for (final answer in lastExchangeAnswers) {
+      if (answer.isError) continue;
+      final name = AiProviderName.of(answer.senderId);
+      buffer.writeln('\n— $name:\n${answer.text}');
+      quoted++;
+    }
+    if (quoted == 0) {
+      buffer.writeln('\n(Belum ada jawaban AI lain.)');
+    }
+    buffer.writeln(
+      '\nTanggapi jawaban di atas: apa yang kamu setujui, apa yang kamu '
+      'tidak setujui dan kenapa, lalu ajukan satu pertanyaan balik buat '
+      'diskusi lebih dalam.',
+    );
+    return buffer.toString();
+  }
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'providerIds': providerIds,
+        'messages': messages.map((m) => m.toJson()).toList(),
+        'createdAtMs': createdAtMs,
+      };
+
+  factory DiscussionThread.fromJson(Map<String, dynamic> json) =>
+      DiscussionThread(
+        id: json['id'] as String,
+        title: json['title'] as String,
+        providerIds: (json['providerIds'] as List<dynamic>)
+            .map((e) => e as String)
+            .toList(),
+        messages: (json['messages'] as List<dynamic>)
+            .map((e) => DiscussionMessage.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        createdAtMs: json['createdAtMs'] as int,
+      );
+
+  static String encodeList(List<DiscussionThread> threads) =>
+      jsonEncode(threads.map((t) => t.toJson()).toList());
+
+  static List<DiscussionThread> decodeList(String raw) {
+    final decoded = jsonDecode(raw) as List<dynamic>;
+    return decoded
+        .map((e) => DiscussionThread.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+}
+
+/// Nama tampilan provider di gelembung chat.
+class AiProviderName {
+  static String of(String senderId) {
+    switch (senderId) {
+      case 'gemini':
+        return 'Gemini';
+      case 'deepseek':
+        return 'DeepSeek';
+      default:
+        return senderId;
+    }
+  }
+}
+
 /// Catatan lampiran yang pernah dipilih buat dikirim ke satu akun.
 /// Yang disimpan cuma NAMA + ukuran + waktu — bukan isi file-nya.
 /// File aslinya dikirim lewat tombol lampiran layanan itu sendiri di WebView.

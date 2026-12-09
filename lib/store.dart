@@ -14,6 +14,7 @@ class HolderStore {
   static const _accountsKey = 'holder_accounts_v1';
   static const _threadsKey = 'holder_threads_v1';
   static const _attachmentsKey = 'holder_attachments_v1';
+  static const _discussionsKey = 'holder_discussions_v2';
 
   static Future<HolderStore> load() async {
     final prefs = await SharedPreferences.getInstance();
@@ -99,6 +100,37 @@ class HolderStore {
   Future<void> deleteThread(String id) async {
     final list = threads.where((t) => t.id != id).toList();
     await saveThreads(list);
+  }
+
+  // ---------- Diskusi otomatis (v2) ----------
+
+  List<DiscussionThread> get discussions {
+    final raw = _prefs.getString(_discussionsKey);
+    if (raw == null || raw.isEmpty) return [];
+    try {
+      return DiscussionThread.decodeList(raw);
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> saveDiscussions(List<DiscussionThread> threads) =>
+      _prefs.setString(_discussionsKey, DiscussionThread.encodeList(threads));
+
+  Future<void> addDiscussion(DiscussionThread thread) async {
+    final list = discussions..add(thread);
+    await saveDiscussions(list);
+  }
+
+  Future<void> updateDiscussion(DiscussionThread updated) async {
+    final list =
+        discussions.map((t) => t.id == updated.id ? updated : t).toList();
+    await saveDiscussions(list);
+  }
+
+  Future<void> deleteDiscussion(String id) async {
+    final list = discussions.where((t) => t.id != id).toList();
+    await saveDiscussions(list);
   }
 
   // ---------- Lampiran ----------
