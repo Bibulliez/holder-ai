@@ -120,3 +120,9 @@ adalah Bibul approve kartu izin itu saat build berikutnya jalan.**
   3.47.0) + `value:` → `initialValue`, 8 info, exit 1. Kode v1 ini
   diverifikasi lolos dengan Flutter 3.32.8 lokal (`~/flutter`), jadi CI
   memakai versi yang sama. Migrasi ke `material_ui` ditunda (v1 dulu).
+
+- Run 2 (48289503171) GAGAL di `flutter build apk` (Gradle assembleRelease,
+  exit 1, 27 dtk): "What went wrong: 25.0.5.1" — JDK bawaan runner terlalu baru
+  (peringatan restricted-methods JEP 472 = JDK 24/25) buat Gradle 8.12 +
+  AGP 8.7.3. Perbaikan: workflow pasang `actions/setup-java@v4` (Temurin JDK
+  17) sebelum Flutter — AGP 8.x wajib JDK 17.
