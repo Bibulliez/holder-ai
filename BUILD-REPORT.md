@@ -108,3 +108,15 @@ adalah Bibul approve kartu izin itu saat build berikutnya jalan.**
 - Ruang grup = relay manual (salin → kirim di WebView → tempel
   jawaban). Bukan diskusi otomatis; tanpa scraping/ketik otomatis.
 - APK = Android saja; tidak bisa di-install di iPhone Bibul.
+
+## CI (GitHub Actions)
+
+- Workflow `.github/workflows/build-apk.yml`: `flutter pub get` →
+  `flutter analyze` → `flutter test` → `flutter build apk --release` →
+  artifact `holder-ai-apk`.
+- **Flutter dikunci ke 3.32.8** (bukan `stable` terbaru). Alasan: run pertama
+  (9 Des 2026 18:11 WIB) pakai stable 3.50.2 dan `flutter analyze` GAGAL —
+  3.50 menganggap `package:flutter/material.dart` usang (deprecated sesudah
+  3.47.0) + `value:` → `initialValue`, 8 info, exit 1. Kode v1 ini
+  diverifikasi lolos dengan Flutter 3.32.8 lokal (`~/flutter`), jadi CI
+  memakai versi yang sama. Migrasi ke `material_ui` ditunda (v1 dulu).
