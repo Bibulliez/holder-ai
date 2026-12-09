@@ -126,3 +126,21 @@ adalah Bibul approve kartu izin itu saat build berikutnya jalan.**
   (peringatan restricted-methods JEP 472 = JDK 24/25) buat Gradle 8.12 +
   AGP 8.7.3. Perbaikan: workflow pasang `actions/setup-java@v4` (Temurin JDK
   17) sebelum Flutter — AGP 8.x wajib JDK 17.
+
+- Run 3 (48290222578) **BERHASIL** 18:29 WIB (9m44s) — APK jadi:
+  `app-release.apk` 22.259.924 byte (~21,2 MB), terverifikasi `file` =
+  "Android package (APK)". Artifact diunduh ke /tmp lalu disalin ke
+  ~/workspace/your_files/holder-ai-v1.apk + diunggah ke Muse storage
+  (link kedaluwarsa 11 Des 2026 18:30 WIB).
+- Catatan: setup-java v4 deprecated (migrasi ke v5 nanti) — peringatan saja,
+  build tetap jalan.
+
+- Web build DICOBA 19:21 WIB (Bibul tanya "klo jd web bisa ga", biar bisa di
+  iPhone): `flutter build web --release` BERHASIL (127,5 dtk, build/web 24 MB,
+  main.dart.js 2,5 MB, compile bersih, cuma warning font CupertinoIcons).
+  BELUM BISA DIPAKAI PENUH: (1) webview_flutter_web belum ada di pubspec —
+  WebView web belum terpasang; (2) ChatGPT (frame-ancestors 'self') + Claude
+  (X-Frame-Options SAMEORIGIN) menolak di-iframe — "buka akun" di dalam
+  aplikasi web akan blank/ditolak. Solusi web = "buka akun" buka tab baru
+  (login tetap keingat di browser); aplikasi jadi launcher + organizer.
+  Hosting belum diputus: GitHub Pages butuh repo publik (saat ini private).

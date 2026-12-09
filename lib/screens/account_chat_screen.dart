@@ -5,12 +5,20 @@
 // sekali; sesi (cookie) tersimpan oleh WebView, jadi lain kali tinggal
 // ketuk akunnya tanpa login ulang.
 //
+// DI WEB (iPhone/Safari): WebView tidak dipakai — ChatGPT/Claude menolak
+// dibuka di dalam frame situs lain, dan paket WebView web belum dipasang.
+// Sebagai gantinya layar ini menampilkan tombol "Buka di tab baru":
+// layanan dibuka di tab browser, login tetap tersimpan di browser,
+// Bibul kembali ke sini untuk mencatat jawaban/ruang grup.
+//
 // Kirim file (foto/video/dokumen): tombol lampiran di layanan itu sendiri
 // yang membuka pemilih file — aplikasi menyambungkannya ke file_picker
 // lewat setOnShowFileSelector. Tombol "Lampiran" di AppBar cuma mencatat
 // file apa yang pernah dipilih, sebagai pengingat buat Bibul.
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 
@@ -32,20 +40,24 @@ class AccountChatScreen extends StatefulWidget {
 }
 
 class _AccountChatScreenState extends State<AccountChatScreen> {
-  late final WebViewController _controller;
+  // null di web: WebView tidak dipakai di sana (lihat komentar atas file).
+  WebViewController? _controller;
   var _progress = 0;
   var _canGoBack = false;
 
   @override
   void initState() {
     super.initState();
-    _controller = WebViewController()
+    if (kIsWeb) return;
+    final controller = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setNavigationDelegate(
         NavigationDelegate(
           onProgress: (p) => setState(() => _progress = p),
           onPageFinished: (_) async {
-            final back = await _controller.canGoBack();
+            final c = _controller;
+            if (c == null) return;
+            final back = await c.canGoBack();
             if (mounted) setState(() => _canGoBack = back);
           },
         ),
@@ -54,9 +66,21 @@ class _AccountChatScreenState extends State<AccountChatScreen> {
 
     // Sambungkan pemilih file WebView ke file_picker HP.
     // Jadi tombol lampiran (foto/video/dokumen) di layanan itu bisa dipakai.
-    final platform = _controller.platform;
+    final platform = controller.platform;
     if (platform is AndroidWebViewController) {
       platform.setOnShowFileSelector(_onShowFileSelector);
+    }
+    _controller = controller;
+  }
+
+  /// Di web: buka layanan di tab baru browser (login tersimpan di browser).
+  Future<void> _openInBrowser() async {
+    final uri = Uri.parse(widget.account.url);
+    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!ok && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Tidak bisa membuka $uri')),
+      );
     }
   }
 
@@ -163,7 +187,7 @@ class _AccountChatScreenState extends State<AccountChatScreen> {
       canPop: !_canGoBack,
       onPopInvokedWithResult: (didPop, _) async {
         if (!didPop && _canGoBack) {
-          await _controller.goBack();
+          await _controller?.goBack();
         }
       },
       child: Scaffold(
@@ -191,20 +215,70 @@ class _AccountChatScreenState extends State<AccountChatScreen> {
               tooltip: 'Riwayat lampiran',
               onPressed: _showAttachments,
             ),
-            IconButton(
-              icon: const Icon(Icons.refresh),
-              tooltip: 'Muat ulang',
-              onPressed: () => _controller.reload(),
-            ),
+            if (!kIsWeb)
+              IconButton(
+                icon: const Icon(Icons.refresh),
+                tooltip: 'Muat ulang',
+                onPressed: () => _controller?.reload(),
+              ),
           ],
-          bottom: _progress < 100
+          bottom: !kIsWeb && _progress < 100
               ? PreferredSize(
                   preferredSize: const Size.fromHeight(3),
                   child: LinearProgressIndicator(value: _progress / 100),
                 )
               : null,
         ),
-        body: WebViewWidget(controller: _controller),
+        body: kIsWeb ? _buildWebBody(account) : WebViewWidget(
+          controller: _controller!,
+        ),
+      ),
+    );
+  }
+
+  /// Layar pengganti WebView di web: tombol buka tab baru + penjelasan.
+  Widget _buildWebBody(AiAccount account) {
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.open_in_browser, size: 56),
+            const SizedBox(height: 16),
+            Text(
+              account.serviceName,
+              style: Theme.of(context).textTheme.titleLarge,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              account.accountLabel,
+              style: Theme.of(context).textTheme.bodyMedium,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'Di web, layanan AI tidak bisa dibuka di dalam aplikasi — '
+              'ChatGPT dan Claude menolaknya. Buka di tab baru saja; '
+              'login kamu tetap tersimpan di browser, dan kamu bisa '
+              'kembali ke sini untuk ruang grup dan catatan.',
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 8),
+            SelectableText(
+              account.url,
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 24),
+            FilledButton.icon(
+              onPressed: _openInBrowser,
+              icon: const Icon(Icons.open_in_new),
+              label: Text('Buka ${account.serviceName} di tab baru'),
+            ),
+          ],
+        ),
       ),
     );
   }
