@@ -144,3 +144,13 @@ adalah Bibul approve kartu izin itu saat build berikutnya jalan.**
   aplikasi web akan blank/ditolak. Solusi web = "buka akun" buka tab baru
   (login tetap keingat di browser); aplikasi jadi launcher + organizer.
   Hosting belum diputus: GitHub Pages butuh repo publik (saat ini private).
+
+- Web v1 LIVE 19:35 WIB (Bibul setuju 19:28): https://bibulliez.github.io/holder-ai/
+  (200, title holder_ai, main.dart.js 200). Perubahan: url_launcher ^6.3.2;
+  di web, layar akun menampilkan tombol "Buka di tab baru" (kIsWeb) karena
+  ChatGPT/Claude menolak di-iframe; data akun tersimpan di browser
+  (shared_preferences web). Deploy: workflow deploy-web.yml (Flutter 3.32.8
+  + analyze + test + build web --base-href /holder-ai/ + deploy-pages),
+  run 48302926018 sukses. Repo dijadiin PUBLIK (syarat Pages gratis) +
+  Pages build_type workflow. Commit c029a25. Catatan: repo publik berisi
+  kode aplikasi saja, tanpa rahasia.

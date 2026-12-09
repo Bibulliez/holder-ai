@@ -33,6 +33,38 @@ class _HomeScreenState extends State<HomeScreen> {
     _refresh();
   }
 
+  /// Ubah akun: form yang sama, terisi data lama; disimpan pakai id lama.
+  Future<void> _editAccount(AiAccount account) async {
+    final updated = await Navigator.of(context).push<AiAccount>(
+      MaterialPageRoute<AiAccount>(
+        builder: (_) => AddAccountScreen(
+          existing: account,
+          storeHasSameService: (serviceId) =>
+              widget.store.hasSameService(serviceId, exceptId: account.id),
+        ),
+      ),
+    );
+    if (updated == null) return;
+    await widget.store.updateAccount(updated);
+    _refresh();
+  }
+
+  /// Warna avatar per layanan — biar kartu gampang dibedakan sekilas.
+  static Color _serviceColor(String serviceId) {
+    switch (serviceId) {
+      case 'chatgpt':
+        return const Color(0xFF10A37F);
+      case 'claude':
+        return const Color(0xFFD97757);
+      case 'deepseek':
+        return const Color(0xFF4D6BFE);
+      case 'muse':
+        return const Color(0xFF6C4CF1);
+      default:
+        return Colors.blueGrey;
+    }
+  }
+
   void _showHowItWorks() {
     showDialog<void>(
       context: context,
@@ -127,10 +159,14 @@ class _HomeScreenState extends State<HomeScreen> {
             ...accounts.map((account) => Card(
                   child: ListTile(
                     leading: CircleAvatar(
+                      backgroundColor:
+                          _serviceColor(account.serviceId),
+                      foregroundColor: Colors.white,
                       child: Text(
                         account.serviceName.isNotEmpty
                             ? account.serviceName[0]
                             : '?',
+                        style: const TextStyle(fontWeight: FontWeight.bold),
                       ),
                     ),
                     title: Text(account.task),
@@ -139,6 +175,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     ),
                     trailing: PopupMenuButton<String>(
                       onSelected: (value) async {
+                        if (value == 'ubah') {
+                          await _editAccount(account);
+                          return;
+                        }
                         if (value == 'hapus') {
                           final ok = await showDialog<bool>(
                             context: context,
@@ -170,6 +210,10 @@ class _HomeScreenState extends State<HomeScreen> {
                         }
                       },
                       itemBuilder: (context) => const [
+                        PopupMenuItem(
+                          value: 'ubah',
+                          child: Text('Ubah'),
+                        ),
                         PopupMenuItem(
                           value: 'hapus',
                           child: Text('Hapus dari aplikasi'),

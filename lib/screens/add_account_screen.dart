@@ -7,10 +7,18 @@ import 'package:flutter/material.dart';
 import '../models.dart';
 
 class AddAccountScreen extends StatefulWidget {
-  const AddAccountScreen({super.key, required this.storeHasSameService});
+  const AddAccountScreen({
+    super.key,
+    required this.storeHasSameService,
+    this.existing,
+  });
 
   /// Dipanggil dengan serviceId buat cek apakah layanan ini sudah ada.
   final bool Function(String serviceId) storeHasSameService;
+
+  /// Kalau diisi, form ini jadi mode ubah: field terisi data lama,
+  /// disimpan dengan id yang sama (bukan akun baru).
+  final AiAccount? existing;
 
   @override
   State<AddAccountScreen> createState() => _AddAccountScreenState();
@@ -18,11 +26,21 @@ class AddAccountScreen extends StatefulWidget {
 
 class _AddAccountScreenState extends State<AddAccountScreen> {
   final _formKey = GlobalKey<FormState>();
-  String _serviceId = servicePresets.first.id;
-  final _taskController = TextEditingController();
-  final _labelController = TextEditingController();
-  final _urlController =
-      TextEditingController(text: servicePresets.first.url);
+  late String _serviceId;
+  late final TextEditingController _taskController;
+  late final TextEditingController _labelController;
+  late final TextEditingController _urlController;
+
+  @override
+  void initState() {
+    super.initState();
+    final existing = widget.existing;
+    _serviceId = existing?.serviceId ?? servicePresets.first.id;
+    _taskController = TextEditingController(text: existing?.task ?? '');
+    _labelController =
+        TextEditingController(text: existing?.accountLabel ?? '');
+    _urlController = TextEditingController(text: existing?.url ?? '');
+  }
 
   @override
   void dispose() {
@@ -34,25 +52,24 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
 
   void _onServiceChanged(String? value) {
     if (value == null) return;
-    final preset = presetFor(value);
     setState(() {
       _serviceId = value;
-      // Isi ulang alamat bawaan layanan; Bibul boleh ubah sendiri.
-      _urlController.text = preset.url;
     });
   }
 
   void _save() {
     if (!_formKey.currentState!.validate()) return;
     final preset = presetFor(_serviceId);
+    final existing = widget.existing;
     final account = AiAccount(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      id: existing?.id ?? DateTime.now().millisecondsSinceEpoch.toString(),
       serviceId: _serviceId,
       serviceName: preset.name,
       task: _taskController.text.trim(),
       accountLabel: _labelController.text.trim(),
       url: _urlController.text.trim(),
-      createdAtMs: DateTime.now().millisecondsSinceEpoch,
+      createdAtMs:
+          existing?.createdAtMs ?? DateTime.now().millisecondsSinceEpoch,
     );
     Navigator.of(context).pop(account);
   }
@@ -61,8 +78,9 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
   Widget build(BuildContext context) {
     final preset = presetFor(_serviceId);
     final duplicate = widget.storeHasSameService(_serviceId);
+    final isEdit = widget.existing != null;
     return Scaffold(
-      appBar: AppBar(title: const Text('Tambah Akun')),
+      appBar: AppBar(title: Text(isEdit ? 'Ubah Akun' : 'Tambah Akun')),
       body: Form(
         key: _formKey,
         child: ListView(
@@ -105,7 +123,6 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
               controller: _taskController,
               decoration: const InputDecoration(
                 labelText: 'Nama tugas akun ini',
-                hintText: 'mis. Riset bounty, Nulis cerita',
                 border: OutlineInputBorder(),
               ),
               validator: (v) =>
@@ -116,7 +133,6 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
               controller: _labelController,
               decoration: const InputDecoration(
                 labelText: 'Nama akun',
-                hintText: 'mis. akun utama, akun kedua',
                 border: OutlineInputBorder(),
               ),
               validator: (v) =>
@@ -135,7 +151,7 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
                 if (text.isEmpty) return 'Isi dulu alamat situsnya';
                 final uri = Uri.tryParse(text);
                 if (uri == null || !uri.hasScheme || !uri.hasAuthority) {
-                  return 'Alamat tidak valid — contoh: https://claude.ai';
+                  return 'Alamat tidak valid — tulis lengkap pakai https://';
                 }
                 return null;
               },
@@ -143,9 +159,9 @@ class _AddAccountScreenState extends State<AddAccountScreen> {
             const SizedBox(height: 24),
             FilledButton(
               onPressed: _save,
-              child: const Padding(
-                padding: EdgeInsets.symmetric(vertical: 12),
-                child: Text('Simpan Akun'),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Text(isEdit ? 'Simpan Perubahan' : 'Simpan Akun'),
               ),
             ),
             const SizedBox(height: 12),
