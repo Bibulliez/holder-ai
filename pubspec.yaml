@@ -1,0 +1,25 @@
+name: holder_ai
+description: "Holder AI - wadah semua akun AI Bibul (Muse, ChatGPT, Claude, DeepSeek). Satu APK, banyak akun, sesi web terpisah. Tanpa login otomatis, tanpa scraping, tanpa simpan password."
+publish_to: "none"
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.8.0
+  flutter: ">=3.32.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  webview_flutter: ^4.13.0
+  webview_flutter_android: ^4.10.1
+  file_picker: ^8.1.4
+  shared_preferences: ^2.5.3
+  path: ^1.9.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
